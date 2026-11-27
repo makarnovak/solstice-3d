@@ -260,7 +260,7 @@ scene.fog = new THREE.Fog(0x2a1a0c, 16, 34);
 
 const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 100);
 
-const ROOM = { len: 30, wid: 11, hgt: 4.4, railZ: -2.6, railY: 2.5 };
+const ROOM = { len: 30, wid: 11, hgt: 4.4, railZ: -1.8, railY: 2.5 };
 const texLoader = new THREE.TextureLoader();
 
 function loadTex(url, srgb=true){
@@ -313,21 +313,21 @@ endL.position.set(-ROOM.len/2, ROOM.hgt/2, 0); endL.rotation.y = Math.PI/2; scen
 const endR = new THREE.Mesh(endGeo, wallMat);
 endR.position.set(ROOM.len/2, ROOM.hgt/2, 0); endR.rotation.y = -Math.PI/2; scene.add(endR);
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.len, ROOM.wid),
-  new THREE.MeshStandardMaterial({color: 0xe9d9bd, roughness: 1}));
+  new THREE.MeshStandardMaterial({color: 0xe9d9bd, roughness: 1, emissive: 0x6b4e2e, emissiveIntensity: 0.38}));
 ceil.rotation.x = Math.PI/2; ceil.position.y = ROOM.hgt; scene.add(ceil);
 
 /* windows on the back wall — glowing warm panels with frames */
 const winMat = new THREE.MeshStandardMaterial({color: 0xffe2b0, emissive: 0xffc978, emissiveIntensity: 1.5, roughness: 0.4});
 const frameMat = new THREE.MeshStandardMaterial({color: 0x6b4a26, roughness: 0.6});
 [-10.5, -3.5, 3.5, 10.5].forEach(x => {
-  const win = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.9), winMat);
-  win.position.set(x, 2.45, -ROOM.wid/2 + 0.02); scene.add(win);
   const fr = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 0.08), frameMat);
-  fr.position.set(x, 2.45, -ROOM.wid/2 + 0.005); scene.add(fr);
-  const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.9, 0.1), frameMat);
-  mullV.position.set(x, 2.45, -ROOM.wid/2 + 0.03); scene.add(mullV);
-  const mullH = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.1), frameMat);
-  mullH.position.set(x, 2.45, -ROOM.wid/2 + 0.03); scene.add(mullH);
+  fr.position.set(x, 2.45, -ROOM.wid/2 + 0.01); scene.add(fr);
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.9), winMat);
+  win.position.set(x, 2.45, -ROOM.wid/2 + 0.06); scene.add(win);
+  const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.9, 0.05), frameMat);
+  mullV.position.set(x, 2.45, -ROOM.wid/2 + 0.08); scene.add(mullV);
+  const mullH = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.05), frameMat);
+  mullH.position.set(x, 2.45, -ROOM.wid/2 + 0.08); scene.add(mullH);
 });
 
 /* the brass rail — real geometry */
@@ -406,9 +406,9 @@ function makeHanger(){
   return grp;
 }
 
-const PLANE_SIZE = {  // width, height in metres — from the real cutout aspect ratios
-  hoodie: [0.88, 1.18], overcoat: [0.75, 1.58], knit: [0.83, 1.15],
-  shirt: [0.82, 1.15], trouser: [0.64, 1.50], jacket: [0.87, 1.18]
+const PLANE_SIZE = {  // width, height in metres — from the real cutout aspect ratios, ×1.12 presence
+  hoodie: [0.99, 1.32], overcoat: [0.84, 1.77], knit: [0.93, 1.29],
+  shirt: [0.92, 1.29], trouser: [0.72, 1.68], jacket: [0.97, 1.32]
 };
 PRODUCTS.forEach((p, i) => {
   const x = -8.75 + i * 3.5;
@@ -460,7 +460,7 @@ texLoader.manager.onLoad = () => {
 /* ================= CAMERA DOLLY ================= */
 let scrollTarget = 0, scrollPos = 0;   // 0..1 along the room
 let lastInteract = performance.now();
-const CAM = { x0: -10.6, x1: 10.6, y: 1.62, z: 2.1 };
+const CAM = { x0: -10.6, x1: 10.6, y: 1.62, z: 1.7 };
 function markInteract(){ lastInteract = performance.now(); }
 addEventListener("wheel", e => {
   if (e.target.closest(".panel, .drawer, .modal .card")) return;
@@ -509,7 +509,7 @@ function flyTo(entry, destPos, destRotY, dur, done){
 function presentPoint(){
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
-  const pos = camera.position.clone().add(dir.multiplyScalar(2.05));
+  const pos = camera.position.clone().add(dir.multiplyScalar(1.75));
   pos.y = 1.52; pos.x -= 0.55;   // garment floats left-of-centre; panel takes the right
   return pos;
 }
@@ -569,7 +569,7 @@ function animate(){
   scrollPos += (scrollTarget - scrollPos) * Math.min(1, dt * 3.2);
   const camX = THREE.MathUtils.lerp(CAM.x0, CAM.x1, scrollPos);
   camera.position.set(camX, CAM.y + Math.sin(t * 0.6) * 0.03, CAM.z);
-  camera.lookAt(camX + 1.4, 1.38, -2.4);
+  camera.lookAt(camX + 1.4, 1.38, -1.9);
   progressFill.style.width = (8 + scrollPos * 92) + "%";
 
   maybeSwap(now);
