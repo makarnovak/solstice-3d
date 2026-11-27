@@ -58,11 +58,11 @@
   .titleblock h2 em{font-style:normal; color:var(--brass-hi)}
   .titleblock p{margin-top:11px; font-size:12.5px; line-height:1.55; color:rgba(247,234,217,.86); max-width:305px}
   .hint{
-    position:fixed; z-index:20; right:36px; bottom:26px; color:rgba(247,234,217,.88);
+    position:fixed; z-index:20; right:36px; bottom:48px; color:rgba(247,234,217,.88);
     font-size:11px; letter-spacing:.18em; text-align:right; text-shadow:0 2px 12px rgba(0,0,0,.55); pointer-events:none;
   }
   .progress{
-    position:fixed; z-index:20; left:50%; transform:translateX(-50%); bottom:30px;
+    position:fixed; z-index:20; left:50%; transform:translateX(-50%); bottom:52px;
     width:min(300px, 40vw); height:2px; background:rgba(247,234,217,.25); border-radius:2px; pointer-events:none;
   }
   .progress i{display:block; height:100%; width:8%; background:var(--brass-hi); border-radius:2px}
@@ -154,6 +154,20 @@
     letter-spacing:.06em; opacity:0; pointer-events:none; transition:.4s; box-shadow:var(--shadow);
   }
   .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .ticker{
+    position:fixed; z-index:20; left:0; right:0; bottom:0; height:30px; overflow:hidden;
+    background:rgba(24,14,5,.8); border-top:1px solid rgba(201,164,92,.35);
+    display:flex; align-items:center; pointer-events:none;
+  }
+  .ticker-track{display:flex; white-space:nowrap; animation:tickmove 28s linear infinite; will-change:transform}
+  .ticker-track span{font-size:11px; letter-spacing:.34em; color:#d9b877}
+  @keyframes tickmove{to{transform:translateX(-50%)}}
+  .spinrow{display:flex; gap:8px; margin-top:16px}
+  .spinbtn{
+    flex:1; padding:9px 0; border-radius:999px; border:1px solid rgba(43,29,18,.3); background:transparent;
+    font-size:11px; letter-spacing:.22em; font-weight:600; color:var(--ink); cursor:pointer; font-family:inherit; transition:.2s;
+  }
+  .spinbtn.on{background:var(--ink); color:var(--paper); border-color:var(--ink)}
   @media (max-width:820px){
     .titleblock{top:92px; left:20px; right:20px}
     header{padding:18px 20px 0}
@@ -189,6 +203,7 @@
 
 <div class="progress"><i id="progressFill"></i></div>
 <div class="hint">SCROLL / DRAG — CAMERA GLIDES<br>CLICK A GARMENT — IT FLIES TO YOU</div>
+<div class="ticker" aria-hidden="true"><div class="ticker-track" id="tickerTrack"></div></div>
 <div class="nametag" id="nametag"></div>
 
 <div class="panelwrap" id="panelWrap">
@@ -406,6 +421,32 @@ function makeHanger(){
   return grp;
 }
 
+/* physical size tags — canvas-textured, hang beside each garment, revealed on presentation */
+const stringMat = new THREE.MeshStandardMaterial({color: 0x8a6a34, roughness: 0.8});
+function roundRectPath(x, a, b, w, h, r){
+  x.beginPath(); x.moveTo(a + r, b);
+  x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
+  x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
+}
+function makeTagTexture(size, sold){
+  const c = document.createElement("canvas"); c.width = 256; c.height = 376;
+  const x = c.getContext("2d");
+  x.fillStyle = sold ? "#b3a586" : "#f3e7cf";
+  roundRectPath(x, 6, 6, 244, 364, 26); x.fill();
+  x.strokeStyle = "rgba(120,84,30,.55)"; x.lineWidth = 3;
+  roundRectPath(x, 6, 6, 244, 364, 26); x.stroke();
+  x.beginPath(); x.arc(128, 44, 17, 0, Math.PI * 2); x.fillStyle = "#241407"; x.fill();
+  x.beginPath(); x.arc(128, 44, 10, 0, Math.PI * 2); x.fillStyle = sold ? "#8d7c5c" : "#c9a45c"; x.fill();
+  x.fillStyle = sold ? "#6d5c3e" : "#241407";
+  x.font = "700 110px Georgia, serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(size, 128, 198);
+  x.font = "600 24px Inter, sans-serif"; x.fillStyle = "rgba(90,64,28,.85)";
+  x.fillText(sold ? "SOLD OUT" : "S O L S T I C E", 128, 318);
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 const PLANE_SIZE = {  // width, height in metres — from the real cutout aspect ratios, ×1.12 presence
   hoodie: [0.99, 1.32], overcoat: [0.84, 1.77], knit: [0.93, 1.29],
   shirt: [0.92, 1.29], trouser: [0.72, 1.68], jacket: [0.97, 1.32]
@@ -436,13 +477,29 @@ PRODUCTS.forEach((p, i) => {
   group.add(cloth);
   scene.add(group);
 
+  /* size tags on strings — children of the garment group, hidden until it presents */
+  const tagsRig = new THREE.Group(); tagsRig.visible = false; group.add(tagsRig);
+  const tagList = [];
+  p.sizes.forEach((s, ti) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.48 + ti * 0.18, 0.10, 0.10);
+    const str = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.20, 6), stringMat);
+    str.position.y = -0.10; pivot.add(str);
+    const sold = p.out.includes(s);
+    const tmat = new THREE.MeshStandardMaterial({map: makeTagTexture(s, sold), roughness: 0.85, metalness: 0.05});
+    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.012), tmat);
+    tag.position.y = -0.32; tag.castShadow = true;
+    pivot.add(tag); tagsRig.add(pivot);
+    tagList.push({mesh: tag, mat: tmat, pivot, size: s, soldout: sold, kick: 0, i: ti});
+  });
+
   const base = geo.attributes.position.array.slice();
   garmentGroups.push({
-    product: p, group, cloth, geo, base, H,
+    product: p, group, cloth, geo, base, H, tagsRig, tags: tagList,
     home: new THREE.Vector3(x, ROOM.railY, ROOM.railZ),
     phase: Math.random() * Math.PI * 2,
     state: "home",           // home | flying-out | presented | flying-back | swapping
-    anim: null
+    anim: null, spinTarget: 0, presentRotY: 0
   });
   pickMeshes.push(cloth);
   texLoader.manager.onProgress = (u, l, t) => {
@@ -498,9 +555,10 @@ const nametag = document.getElementById("nametag");
 let presented = null;   // garment entry currently at the camera
 
 const easeInOut = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+const easeOutBack = t => { const c = 1.2; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 function flyTo(entry, destPos, destRotY, dur, done){
   entry.anim = {
-    t: 0, dur,
+    t: 0, dur, fromScale: entry.group.scale.x,
     fromPos: entry.group.position.clone(), toPos: destPos.clone(),
     fromRot: entry.group.rotation.y, toRot: destRotY,
     lift: 0.55, done
@@ -516,6 +574,17 @@ function presentPoint(){
 function handlePick(e){
   mouseNDC.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   raycaster.setFromCamera(mouseNDC, camera);
+  /* physical size tags first — they hang in front of the presented garment */
+  if (presented && presented.state === "presented" && presented.tags){
+    const th = raycaster.intersectObjects(presented.tags.map(t => t.mesh), false);
+    if (th.length){
+      const tg = presented.tags.find(t => t.mesh === th[0].object);
+      tg.kick = 1;
+      if (!tg.soldout) selectSize(tg.size);
+      markInteract();
+      return;
+    }
+  }
   const hits = raycaster.intersectObjects(pickMeshes, false);
   if (!hits.length) return;
   const idx = hits[0].object.userData.productIndex;
@@ -524,13 +593,19 @@ function handlePick(e){
   presented = entry; entry.state = "flying-out";
   const dest = presentPoint();
   const faceRot = Math.atan2(camera.position.x - dest.x, camera.position.z - dest.z);
-  flyTo(entry, dest, faceRot, 1.15, () => { entry.state = "presented"; });
+  flyTo(entry, dest, faceRot, 1.15, () => {
+    entry.state = "presented";
+    entry.presentRotY = entry.group.rotation.y;
+    entry.spinTarget = entry.presentRotY;
+    if (entry.tagsRig) entry.tagsRig.visible = true;
+  });
   openPanel(idx);
   markInteract();
 }
 function sendBack(){
   if (!presented) return;
   const entry = presented; presented = null;
+  if (entry.tagsRig) entry.tagsRig.visible = false;
   entry.state = "flying-back";
   flyTo(entry, entry.home, 0, 1.05, () => { entry.state = "home"; });
 }
@@ -575,6 +650,16 @@ function animate(){
   maybeSwap(now);
 
   for (const g of garmentGroups){
+    /* focus mechanic (from the reel, in 3D): the garment nearest the camera's focus
+       grows and steps out of the rail toward you; neighbours ease back */
+    if (g.state === "home" && !g.anim){
+      const d = Math.abs(g.group.position.x - (camX + 1.2));
+      const f = THREE.MathUtils.clamp(1 - d / 4.6, 0, 1);
+      const e = f * f * (3 - 2 * f);
+      g.group.position.z += ((ROOM.railZ + 0.38 * e) - g.group.position.z) * Math.min(1, dt * 5);
+      const cs = THREE.MathUtils.lerp(g.group.scale.x, 1 + 0.22 * e, Math.min(1, dt * 5));
+      g.group.scale.setScalar(cs);
+    }
     /* flight animation */
     if (g.anim){
       const a = g.anim;
@@ -585,6 +670,9 @@ function animate(){
       if (a.arcZ) g.group.position.z += Math.sin(k * Math.PI) * a.arcZ;
       g.group.rotation.y = THREE.MathUtils.lerp(a.fromRot, a.toRot, k)
         + Math.sin(k * Math.PI * 2) * 0.35 * (a.lift > 0.6 ? 0 : 1);
+      const targetScale = g.state === "flying-out" ? 1.15 : 1;
+      const es = g.state === "flying-out" ? easeOutBack(Math.min(a.t, 1)) : k;
+      g.group.scale.setScalar(THREE.MathUtils.lerp(a.fromScale ?? 1, targetScale, es));
       if (a.t >= 1){
         g.group.position.copy(a.toPos);
         g.group.rotation.y = a.toRot;
@@ -594,7 +682,14 @@ function animate(){
       g.group.rotation.z = Math.sin(t * 0.55 + g.phase) * 0.016;
       g.group.rotation.y = Math.sin(t * 0.3 + g.phase) * 0.03;
     } else if (g.state === "presented"){
-      g.group.rotation.y += Math.sin(t * 0.8) * 0.0006;
+      /* gentle turntable sway around the FRONT/BACK target + living size tags */
+      const target = g.spinTarget + Math.sin(t * 0.5) * 0.08;
+      g.group.rotation.y += (target - g.group.rotation.y) * Math.min(1, dt * 5);
+      if (g.tags) for (const tg of g.tags){
+        tg.kick *= Math.pow(0.2, dt);
+        tg.pivot.rotation.z = Math.sin(t * 1.4 + tg.i * 1.3) * 0.07 + Math.sin(t * 16) * 0.30 * tg.kick;
+        tg.pivot.rotation.x = Math.cos(t * 1.1 + tg.i) * 0.04;
+      }
     }
     /* cloth wave — amplitude grows toward the hem */
     const pos = g.geo.attributes.position;
@@ -654,21 +749,25 @@ function openPanel(idx){
     <h3>${current.name}</h3>
     <div class="price">$${current.price}</div>
     <p class="desc">${current.desc}</p>
-    <div class="sizelab">SIZE</div>
+    <div class="sizelab">SIZE — OR TAP A TAG HANGING BY THE GARMENT</div>
     <div class="sizes">${current.sizes.map(s => `<button data-size="${s}" class="${current.out.includes(s) ? "out" : ""}" ${current.out.includes(s) ? "disabled" : ""}>${s}</button>`).join("")}</div>
+    <div class="spinrow"><button class="spinbtn on" id="spinFront">FRONT</button><button class="spinbtn" id="spinBack">BACK</button></div>
     <button class="addbtn" id="addBtn" disabled>SELECT A SIZE</button>
     <p class="shipnote">Free shipping on orders over $${FREE_OVER} · otherwise $${SHIP} flat. Demo checkout — no card is ever charged.</p>
     <div class="specs">${current.specs.map(([k,v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div>`;
   panelWrap.classList.add("open");
+  if (presented && presented.tags) presented.tags.forEach(tg => tg.mat.emissive.setHex(0x000000));
   panel.querySelectorAll(".sizes button:not(.out)").forEach(btn => {
-    btn.addEventListener("click", () => {
-      panel.querySelectorAll(".sizes button").forEach(x => x.classList.remove("sel"));
-      btn.classList.add("sel");
-      currentSize = btn.dataset.size;
-      const add = document.getElementById("addBtn");
-      add.disabled = false;
-      add.textContent = `ADD TO CART — $${current.price}`;
-    });
+    btn.addEventListener("click", () => selectSize(btn.dataset.size));
+  });
+  const sf = document.getElementById("spinFront"), sb = document.getElementById("spinBack");
+  sf.addEventListener("click", () => {
+    if (presented) presented.spinTarget = presented.presentRotY;
+    sf.classList.add("on"); sb.classList.remove("on");
+  });
+  sb.addEventListener("click", () => {
+    if (presented) presented.spinTarget = presented.presentRotY + Math.PI;
+    sb.classList.add("on"); sf.classList.remove("on");
   });
   document.getElementById("addBtn").addEventListener("click", () => {
     if (!currentSize) return;
@@ -678,6 +777,14 @@ function openPanel(idx){
     showToast(`Added — ${current.name} · Size ${currentSize}`);
   });
   document.getElementById("closePanel").addEventListener("click", closePanel);
+}
+function selectSize(size){
+  currentSize = size;
+  panel.querySelectorAll(".sizes button").forEach(x => x.classList.toggle("sel", x.dataset.size === size));
+  const add = document.getElementById("addBtn");
+  if (add){ add.disabled = false; add.textContent = `ADD TO CART — $${current.price}`; }
+  if (presented && presented.tags)
+    presented.tags.forEach(tg => tg.mat.emissive.setHex(tg.size === size ? 0x8a6a20 : 0x000000));
 }
 function closePanel(){
   panelWrap.classList.remove("open");
@@ -840,6 +947,12 @@ function showToast(text){
 }
 updateBag();
 
+/* brand ticker — the reel's loud strip, in the house palette */
+{
+  const txt = "SOLSTICE · COLLECTION 01 · APPAREL · NEW DROPS · ST. JOHN'S · ";
+  document.getElementById("tickerTrack").innerHTML = `<span>${txt.repeat(4)}</span><span>${txt.repeat(4)}</span>`;
+}
+
 /* test hooks (used by the line's own verification driver) */
 window.__S = {
   garments: garmentGroups, camera, renderer,
@@ -851,7 +964,18 @@ window.__S = {
     v.project(camera);
     return { x: (v.x + 1) / 2 * innerWidth, y: (-v.y + 1) / 2 * innerHeight };
   },
-  presentedIdx: () => presented ? garmentGroups.indexOf(presented) : -1
+  presentedIdx: () => presented ? garmentGroups.indexOf(presented) : -1,
+  tagProject: size => {
+    if (!presented || !presented.tags) return null;
+    const tg = presented.tags.find(t => t.size === size);
+    if (!tg) return null;
+    const v = new THREE.Vector3();
+    tg.mesh.getWorldPosition(v);
+    v.project(camera);
+    return { x: (v.x + 1) / 2 * innerWidth, y: (-v.y + 1) / 2 * innerHeight };
+  },
+  selectedSize: () => currentSize,
+  focusInfo: () => garmentGroups.map(g => ({id: g.product.id, s: +g.group.scale.x.toFixed(3), z: +g.group.position.z.toFixed(2)}))
 };
 </script>
 </body>
