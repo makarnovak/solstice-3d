@@ -23,6 +23,16 @@
     position:fixed; inset:0; pointer-events:none; z-index:5;
     background:radial-gradient(120% 95% at 50% 42%, transparent 55%, rgba(20,11,3,.42) 100%);
   }
+  /* film grain — the festival reel's stitching: one recipe over every frame */
+  .grain{
+    position:fixed; inset:-100px; pointer-events:none; z-index:6; opacity:.055;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grainmove 0.9s steps(4) infinite;
+  }
+  @keyframes grainmove{
+    0%{transform:translate(0,0)} 25%{transform:translate(-38px,22px)}
+    50%{transform:translate(24px,-30px)} 75%{transform:translate(-14px,-42px)} 100%{transform:translate(0,0)}
+  }
   /* ---------- loader ---------- */
   .loader{
     position:fixed; inset:0; z-index:100; background:#17100a; color:var(--paper);
@@ -180,6 +190,7 @@
 <body>
 <canvas id="scene3d"></canvas>
 <div class="vignette"></div>
+<div class="grain"></div>
 
 <div class="loader" id="loader">
   <div>SOLSTICE — BUILDING THE ROOM</div>
@@ -482,7 +493,7 @@ PRODUCTS.forEach((p, i) => {
   const tagList = [];
   p.sizes.forEach((s, ti) => {
     const pivot = new THREE.Group();
-    pivot.position.set(0.48 + ti * 0.18, 0.10, 0.10);
+    pivot.position.set(0.40 + ti * 0.155, 0.02, 0.10);
     const str = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.20, 6), stringMat);
     str.position.y = -0.10; pivot.add(str);
     const sold = p.out.includes(s);
@@ -571,7 +582,7 @@ function presentPoint(){
   const pos = camera.position.clone()
     .add(dir.multiplyScalar(1.75))
     .add(right.multiplyScalar(-0.55));   // left-of-centre in VIEW space; panel takes the right
-  pos.y = 1.52;
+  pos.y = 1.95;   // group origin is the hook — this puts the garment's centre on the view axis
   return pos;
 }
 function handlePick(e){
